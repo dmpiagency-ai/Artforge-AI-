@@ -75,4 +75,28 @@ describe("@artforge/web — Phase 0 client env hygiene & shared contract linkage
       directFallbackBaseUrl: "http://127.0.0.1:8081"
     });
   });
+
+  it("resolves same-origin URLs on unified port 3000 and proxied HTTPS origins", () => {
+    const unifiedDev = resolveBrowserApiBaseUrl({}, {
+      origin: "http://localhost:3000",
+      protocol: "http:",
+      hostname: "localhost",
+      port: "3000"
+    });
+    expect(unifiedDev).toEqual({
+      primaryBaseUrl: "http://localhost:3000",
+      directFallbackBaseUrl: "http://localhost:8081"
+    });
+
+    const proxiedHttps = resolveBrowserApiBaseUrl({}, {
+      origin: "https://preview.example.run.app",
+      protocol: "https:",
+      hostname: "preview.example.run.app",
+      port: ""
+    });
+    expect(proxiedHttps).toEqual({
+      primaryBaseUrl: "https://preview.example.run.app",
+      directFallbackBaseUrl: "https://preview.example.run.app:8081"
+    });
+  });
 });

@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError } from "zod";
@@ -24,7 +27,27 @@ export interface ApiServerDependencies {
   readonly config: RuntimeConfig;
   readonly catalogService?: CreativeDirectionCatalogService;
   readonly quotaService?: InternalQuotaAndRateLimitService;
+  readonly webDistDir?: string;
 }
+
+const STATIC_MIME_TYPES: Readonly<Record<string, string>> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".map": "application/json; charset=utf-8"
+};
 
 const PUBLIC_CATALOG_CACHE_CONTROL =
   "public, max-age=300, stale-while-revalidate=3600";
@@ -213,6 +236,91 @@ export function createApiServer(deps: ApiServerDependencies): FastifyInstance {
       return validated;
     }
   );
+
+  if (deps.webDistDir) {
+    const resolvedRoot = path.resolve(deps.webDistDir);
+    const indexPath = path.join(resolvedRoot, "index.html");
+
+    if (existsSync(indexPath)) {
+      app.get("/*", async (request, reply) => {
+        const rawPath = (request.url.split("?")[0] ?? "/").trim() || "/";
+        let decodedPath: string;
+        try {
+          decodedPath = decodeURIComponent(rawPath);
+        } catch {
+          return reply
+            .status(400)
+            .send(
+              buildErrorBody("VALIDATION_ERROR", "Invalid request path.", request.id)
+            );
+        }
+
+        if (decodedPath === "/api" || decodedPath.startsWith("/api/")) {
+          return reply
+            .status(404)
+            .send(
+              buildErrorBody(
+                "NOT_FOUND",
+                `Route "${decodedPath}" was not found.`,
+                request.id
+              )
+            );
+        }
+
+        const relativePath =
+          decodedPath === "/" ? "index.html" : decodedPath.replace(/^\/+/, "");
+        const candidatePath = path.resolve(resolvedRoot, relativePath);
+
+        if (
+          candidatePath !== resolvedRoot &&
+          !candidatePath.startsWith(resolvedRoot + path.sep)
+        ) {
+          return reply
+            .status(403)
+            .send(buildErrorBody("FORBIDDEN", "Access denied.", request.id));
+        }
+
+        try {
+          const fileStats = await stat(candidatePath);
+          if (fileStats.isFile()) {
+            const ext = path.extname(candidatePath).toLowerCase();
+            const contentType =
+              STATIC_MIME_TYPES[ext] ?? "application/octet-stream";
+            const cacheControl = relativePath.startsWith("assets/")
+              ? "public, max-age=31536000, immutable"
+              : ext === ".html"
+                ? "no-cache"
+                : "public, max-age=3600";
+            const fileBuffer = await readFile(candidatePath);
+            return reply
+              .header("Content-Type", contentType)
+              .header("Cache-Control", cacheControl)
+              .send(fileBuffer);
+          }
+        } catch {
+          // Fall through to missing-asset 404 or SPA index fallback below.
+        }
+
+        if (path.extname(relativePath) !== "") {
+          return reply
+            .status(404)
+            .send(
+              buildErrorBody(
+                "NOT_FOUND",
+                `Asset "${decodedPath}" was not found.`,
+                request.id
+              )
+            );
+        }
+
+        const html = await readFile(indexPath);
+        return reply
+          .header("Content-Type", "text/html; charset=utf-8")
+          .header("Cache-Control", "no-cache")
+          .send(html);
+      });
+    }
+  }
 
   return app;
 }

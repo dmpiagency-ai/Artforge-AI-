@@ -65,3 +65,63 @@ describe("Connected Studio Backend Integration (Web & Mobile Shared Client)", ()
     expect(corsCheck.headers.get("access-control-allow-origin")).toBeTruthy();
   });
 });
+
+describe("Unified Web + API Single-Process Server", () => {
+  it("serves index.html for root and SPA routes while returning JSON 404 for unknown /api paths", async () => {
+    const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import(
+      "node:fs"
+    );
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+
+    const tempWebDir = mkdtempSync(path.join(tmpdir(), "artforge-web-dist-"));
+    mkdirSync(path.join(tempWebDir, "assets"), { recursive: true });
+    writeFileSync(
+      path.join(tempWebDir, "index.html"),
+      "<!doctype html><html><body><div id=\"root\"></div></body></html>"
+    );
+    writeFileSync(
+      path.join(tempWebDir, "assets", "app.js"),
+      "console.log('ok');"
+    );
+
+    const app = createApiServer({
+      config: loadRuntimeConfig({}),
+      webDistDir: tempWebDir
+    });
+
+    try {
+      const rootRes = await app.inject({ method: "GET", url: "/" });
+      expect(rootRes.statusCode).toBe(200);
+      expect(rootRes.headers["content-type"]).toContain("text/html");
+      expect(rootRes.body).toContain('<div id="root"></div>');
+
+      const assetRes = await app.inject({
+        method: "GET",
+        url: "/assets/app.js"
+      });
+      expect(assetRes.statusCode).toBe(200);
+      expect(assetRes.headers["content-type"]).toContain("javascript");
+
+      const spaRes = await app.inject({ method: "GET", url: "/studio/draft" });
+      expect(spaRes.statusCode).toBe(200);
+      expect(spaRes.headers["content-type"]).toContain("text/html");
+
+      const missingAsset = await app.inject({
+        method: "GET",
+        url: "/images/missing.png"
+      });
+      expect(missingAsset.statusCode).toBe(404);
+
+      const unknownApi = await app.inject({
+        method: "GET",
+        url: "/api/v1/does-not-exist"
+      });
+      expect(unknownApi.statusCode).toBe(404);
+      expect(unknownApi.json().error.code).toBe("NOT_FOUND");
+    } finally {
+      await app.close();
+      rmSync(tempWebDir, { recursive: true, force: true });
+    }
+  });
+});

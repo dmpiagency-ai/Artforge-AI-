@@ -24,6 +24,8 @@
     "test:watch": "vitest",
     "test:emulators": "node scripts/run-with-emulators.mjs --exec \"npx vitest run --config vitest.emulators.config.ts\"",
     "check": "npm run typecheck && npm run lint && npm run test",
+    "dev": "npm run build && API_PORT=3000 node apps/backend/dist/entrypoints/start-api.js",
+    "start": "API_PORT=3000 node apps/backend/dist/entrypoints/start-api.js",
     "dev:api": "npm --workspace @artforge/backend run start",
     "dev:web": "npm --workspace @artforge/web run dev",
     "dev:mobile": "npm --workspace @artforge/mobile run start",

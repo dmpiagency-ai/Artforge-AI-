@@ -107,7 +107,12 @@ export function resolveBrowserApiBaseUrl(
     const protocol =
       location.protocol === "https:" ? "https:" : "http:";
     const directHostUrl = `${protocol}//${location.hostname}:8081`;
-    if (location.port === "5173" || location.port === "4173") {
+    if (
+      location.port === "5173" ||
+      location.port === "4173" ||
+      location.port === "3000" ||
+      location.port === ""
+    ) {
       return {
         primaryBaseUrl: location.origin,
         directFallbackBaseUrl: directHostUrl
