@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Public read-only for curated Creative Direction Card showcase assets
+    match /public/directions/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Quarantined uploads are strictly non-public and backend-only
+    match /quarantine/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // User project assets, cutouts, intermediates, and exports use backend Signed URLs only
+    match /users/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Server-private studio assets (e.g. licensed audio library)
+    match /studio-assets/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Global Catch-All Deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

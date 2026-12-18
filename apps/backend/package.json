@@ -1,0 +1,25 @@
+{
+  "name": "@artforge/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARTFORGE AI backend control-plane and execution-plane runtime foundation",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/entrypoints/start-api.js",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit"
+  },
+  "dependencies": {
+    "@artforge/shared": "*",
+    "@fastify/cors": "^11.4.3",
+    "@google/genai": "^3.11.1",
+    "fastify": "^5.12.10",
+    "file-type": "^22.4.0",
+    "firebase-admin": "^14.7.0",
+    "sharp": "^0.35.6",
+    "svgo": "^4.1.0",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "@artforge/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARTFORGE AI native Android & iOS Studio app (Expo + React Native)",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --lan --port 8083",
+    "android": "expo start --android --port 8083",
+    "ios": "expo start --ios --port 8083",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@artforge/shared": "*",
+    "expo": "~58.1.4",
+    "expo-image-picker": "~58.0.10",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4"
+  }
+}

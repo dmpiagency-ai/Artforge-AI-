@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# TypeScript build outputs & incremental caches
+dist/
+dist-web/
+*.tsbuildinfo
+
+# Expo & React Native caches
+.expo/
+.expo-verify-dist/
+
+# Environment variables & local secrets (never commit real credentials)
+.env
+.env.local
+.env.*.local
+
+# Firebase Emulator logs, cache & exported state
+.firebase/
+.emulator-data/
+firebase-debug.log*
+firestore-debug.log*
+storage-debug.log*
+ui-debug.log*
+pubsub-debug.log*
+
+# Test coverage & reports
+coverage/
+
+# Ephemeral media scratch directories
+tmp/
+.tmp/
+
+# OS & Editor metadata
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/

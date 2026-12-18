@@ -1,0 +1,49 @@
+{
+  "name": "artforge-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARTFORGE AI — Modular creative production platform (Phase 0 Monorepo Foundation)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/backend",
+    "apps/web",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.json && npm --workspace @artforge/web run build:web",
+    "build:web": "npm --workspace @artforge/web run build:web",
+    "clean": "tsc -b --clean tsconfig.json",
+    "typecheck": "tsc -b tsconfig.json && npm --workspaces run typecheck && tsc -p tsconfig.tests.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:emulators": "node scripts/run-with-emulators.mjs --exec \"npx vitest run --config vitest.emulators.config.ts\"",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "dev:api": "npm --workspace @artforge/backend run start",
+    "dev:web": "npm --workspace @artforge/web run dev",
+    "dev:mobile": "npm --workspace @artforge/mobile run start",
+    "emulators": "node scripts/run-with-emulators.mjs --start",
+    "emulators:auth": "firebase emulators:start --only auth --project demo-artforge-ai"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "firebase": "^13.5.1",
+    "firebase-tools": "^13.34.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vitest": "^3.0.8"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2"
+  }
+}

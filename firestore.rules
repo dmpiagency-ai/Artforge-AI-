@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isResourceOwner() {
+      return isSignedIn() && resource != null && resource.data.ownerUserId == request.auth.uid;
+    }
+
+    // 1. Public Creative Direction Visual Cards Catalog (Read-Only)
+    match /creativeDirections/{directionId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // 2. Proprietary Direction Configs, Visual Analysis Cache, Telemetry, Rate Limits & Quarantine (Strictly Server-Only)
+    match /directionInternalConfigs/{docId} {
+      allow read, write: if false;
+    }
+    match /visualAnalyses/{hash} {
+      allow read, write: if false;
+    }
+    match /usageEvents/{eventId} {
+      allow read, write: if false;
+    }
+    match /audioLibraryTracks/{trackId} {
+      allow read, write: if false;
+    }
+    match /rateLimitBuckets/{bucketId} {
+      allow read, write: if false;
+    }
+    match /assetQuarantineSessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // 3. User Profile & Internal Quota Policy (Owner Read-Only; Zero Client Mutation)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    // 4. Projects, Assets, References & Generated Deliverables (Owner Read-Only)
+    match /projects/{projectId} {
+      allow read: if isResourceOwner();
+      allow write: if false;
+
+      match /assets/{assetId} {
+        allow read: if isResourceOwner();
+        allow write: if false;
+      }
+      match /references/{referenceId} {
+        allow read: if isResourceOwner();
+        allow write: if false;
+      }
+      match /generatedAssets/{generatedAssetId} {
+        allow read: if isResourceOwner();
+        allow write: if false;
+      }
+    }
+
+    // 5. Generation Jobs & Subcollections (Owner Read-Only; Checkpoints Strictly Private)
+    match /generationJobs/{jobId} {
+      allow read: if isResourceOwner();
+      allow write: if false;
+
+      match /blueprints/{blueprintId} {
+        allow read: if isSignedIn() && get(/databases/$(database)/documents/generationJobs/$(jobId)).data.ownerUserId == request.auth.uid;
+        allow write: if false;
+      }
+      match /stories/{storyId} {
+        allow read: if isSignedIn() && get(/databases/$(database)/documents/generationJobs/$(jobId)).data.ownerUserId == request.auth.uid;
+        allow write: if false;
+      }
+      match /qualityReports/{reportId} {
+        allow read: if isSignedIn() && get(/databases/$(database)/documents/generationJobs/$(jobId)).data.ownerUserId == request.auth.uid;
+        allow write: if false;
+      }
+      match /checkpoints/{stageId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Global Catch-All Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
