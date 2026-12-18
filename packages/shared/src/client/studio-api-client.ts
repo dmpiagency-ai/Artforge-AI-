@@ -9,13 +9,29 @@ import {
   type CreativeDirectionCatalogResponse,
   CreativeDirectionCatalogResponseSchema
 } from "../contracts/creative-direction-card.js";
+import {
+  type StudioJobListResponse,
+  StudioJobListResponseSchema,
+  type StudioProduceRequest,
+  type StudioProductionResult,
+  StudioProductionResultSchema
+} from "../contracts/studio-production.js";
 import { ProviderRuntimeModeSchema } from "../domain/enums.js";
+
+export const BackendCapabilitiesSchema = z.object({
+  productionPipeline: z.boolean(),
+  motionStudio: z.boolean(),
+  campaignPackExport: z.boolean(),
+  geminiLiveEnabled: z.boolean()
+});
+export type BackendCapabilities = z.infer<typeof BackendCapabilitiesSchema>;
 
 export const BackendHealthResponseSchema = z.object({
   status: z.literal("ok"),
   phase: z.number().int().nonnegative(),
   runtimeMode: ProviderRuntimeModeSchema,
-  isSyntheticTestFixture: z.boolean()
+  isSyntheticTestFixture: z.boolean(),
+  capabilities: BackendCapabilitiesSchema.optional()
 });
 export type BackendHealthResponse = z.infer<typeof BackendHealthResponseSchema>;
 
@@ -46,6 +62,11 @@ export interface StudioApiClient {
   getHealth(): Promise<BackendHealthResponse>;
   listCreativeDirections(): Promise<CreativeDirectionCatalogResponse>;
   getCreativeDirectionBySlug(slug: string): Promise<CreativeDirectionCardDTO>;
+  produceStudioAsset(
+    request: StudioProduceRequest
+  ): Promise<StudioProductionResult>;
+  listStudioJobs(): Promise<StudioJobListResponse>;
+  getStudioJob(jobId: string): Promise<StudioProductionResult>;
 }
 
 function normalizeBaseUrl(rawUrl: string): string {
@@ -54,18 +75,28 @@ function normalizeBaseUrl(rawUrl: string): string {
 
 async function requestJson<T>(params: {
   readonly url: string;
+  readonly method?: "GET" | "POST";
+  readonly body?: unknown;
   readonly fetchImpl: typeof fetch;
   readonly schema: z.ZodType<T>;
 }): Promise<T> {
   let response: Response;
   const invokeFetch = params.fetchImpl;
+  const method = params.method ?? "GET";
+  const headers: Record<string, string> = {
+    Accept: "application/json"
+  };
+  const init: RequestInit = {
+    method,
+    headers
+  };
+  if (params.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(params.body);
+  }
+
   try {
-    response = await invokeFetch(params.url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json"
-      }
-    });
+    response = await invokeFetch(params.url, init);
   } catch (err) {
     throw new StudioApiClientError({
       code: "NETWORK_ERROR",
@@ -145,6 +176,29 @@ export function createStudioApiClient(
         url: `${baseUrl}/api/v1/creative-directions/${encodeURIComponent(slug)}`,
         fetchImpl,
         schema: CreativeDirectionCardDTOSchema
+      });
+    },
+    produceStudioAsset(request: StudioProduceRequest) {
+      return requestJson({
+        url: `${baseUrl}/api/v1/studio/produce`,
+        method: "POST",
+        body: request,
+        fetchImpl,
+        schema: StudioProductionResultSchema
+      });
+    },
+    listStudioJobs() {
+      return requestJson({
+        url: `${baseUrl}/api/v1/studio/jobs`,
+        fetchImpl,
+        schema: StudioJobListResponseSchema
+      });
+    },
+    getStudioJob(jobId: string) {
+      return requestJson({
+        url: `${baseUrl}/api/v1/studio/jobs/${encodeURIComponent(jobId)}`,
+        fetchImpl,
+        schema: StudioProductionResultSchema
       });
     }
   };

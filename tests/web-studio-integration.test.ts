@@ -64,6 +64,56 @@ describe("Connected Studio Backend Integration (Web & Mobile Shared Client)", ()
     expect(corsCheck.status).toBe(200);
     expect(corsCheck.headers.get("access-control-allow-origin")).toBeTruthy();
   });
+
+  it("executes real studio production over HTTP, lists jobs, and enforces validation & 404 boundaries", async () => {
+    const client = createStudioApiClient({ baseUrl });
+
+    const health = await client.getHealth();
+    expect(health.phase).toBe(3);
+    expect(health.capabilities?.productionPipeline).toBe(true);
+    expect(health.capabilities?.motionStudio).toBe(true);
+    expect(health.capabilities?.campaignPackExport).toBe(true);
+
+    const produced = await client.produceStudioAsset({
+      objectiveId: "CREATE_CAMPAIGN",
+      directionId: "PERFORMANCE_MARKETING",
+      materialKind: "PRODUCT_PHOTO",
+      targetAudienceId: "ECOMMERCE_SHOPPERS",
+      productOrBrandName: "Café Monte Verde",
+      offerOrHeadlineHint: "20% desconto hoje",
+      userIntentPrompt: "Campanha multi-formato de alta conversão",
+      targetAspectRatios: ["1:1", "9:16", "16:9"],
+      qualityTier: "STANDARD",
+      revisionPreset: "BALANCED",
+      hasReferenceAsset: false
+    });
+
+    expect(produced.engineSource).toBe("DETERMINISTIC_STUDIO_ENGINE");
+    expect(produced.stages).toHaveLength(4);
+    expect(produced.copySuggestions).toHaveLength(3);
+
+    const jobs = await client.listStudioJobs();
+    expect(jobs.jobs.length).toBeGreaterThanOrEqual(1);
+    expect(jobs.jobs.some((j) => j.jobId === produced.jobId)).toBe(true);
+
+    const fetched = await client.getStudioJob(produced.jobId);
+    expect(fetched.jobId).toBe(produced.jobId);
+    expect(fetched.creativeConceptTitle).toContain("Café Monte Verde");
+
+    // Invalid payload returns 400
+    const badReq = await fetch(`${baseUrl}/api/v1/studio/produce`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ objectiveId: "INVALID_OBJECTIVE" })
+    });
+    expect(badReq.status).toBe(400);
+
+    // Unknown job returns 404
+    const missingJob = await fetch(
+      `${baseUrl}/api/v1/studio/jobs/job_does_not_exist_123`
+    );
+    expect(missingJob.status).toBe(404);
+  });
 });
 
 describe("Unified Web + API Single-Process Server", () => {

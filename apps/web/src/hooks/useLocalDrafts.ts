@@ -55,6 +55,8 @@ export interface SaveLocalDraftInput {
   readonly draft: StudioBriefDraft;
   readonly asset: LocalSelectedAsset | null;
   readonly referenceAsset?: LocalSelectedAsset | null;
+  readonly generationStatus?: "READY" | "PRODUCED";
+  readonly lastProductionJobId?: string | null;
 }
 
 export function useLocalDrafts() {
@@ -84,6 +86,11 @@ export function useLocalDrafts() {
         `draft_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
       const existing = drafts.find((d) => d.draftId === draftId);
+      const resolvedJobId =
+        input.lastProductionJobId ?? existing?.lastProductionJobId;
+      const resolvedStatus =
+        input.generationStatus ?? (resolvedJobId ? "PRODUCED" : "READY");
+
       const candidate: StudioProjectDraft = StudioProjectDraftSchema.parse({
         draftId,
         title: cleanTitle.slice(0, 120),
@@ -107,7 +114,8 @@ export function useLocalDrafts() {
         storyPremiseHint: input.draft.storyPremiseHint.trim(),
         asset: input.asset,
         persistenceScope: "LOCAL_ONLY",
-        generationStatus: "AWAITING_PHASE_INTEGRATION",
+        generationStatus: resolvedStatus,
+        lastProductionJobId: resolvedJobId,
         createdAtIso: existing?.createdAtIso ?? nowIso,
         updatedAtIso: nowIso
       });

@@ -5,9 +5,12 @@ import {
   type CreationObjectiveOption,
   type LocalSelectedAsset,
   STUDIO_INSPIRATION_PRESETS,
+  STUDIO_TARGET_AUDIENCES,
   type StudioBriefDraft,
   type StudioInspirationPreset,
   type StudioProjectDraft,
+  USER_MATERIAL_KINDS,
+  type UserMaterialKind,
   validateLocalAssetPreview
 } from "@artforge/shared";
 import {
@@ -17,6 +20,7 @@ import {
 import {
   IconArrowRight,
   IconCheck,
+  IconChevronDown,
   IconClock,
   IconGrid,
   IconImageFrame,
@@ -141,12 +145,13 @@ export function DashboardView(props: DashboardViewProps) {
 
         <div className="hero-copy">
           <h1 className="hero-headline">
-            Bom dia. Vamos criar
+            Bom dia. Vamos produzir
             <br />
             algo <span className="hero-lime">extraordinário.</span>
           </h1>
           <p className="hero-subtitle">
-            Envia uma imagem, diz o que queres e vê o resultado ganhar forma.
+            Carrega uma imagem, escolhe o objectivo e gera anúncios, campanhas
+            ou vídeos prontos a publicar.
           </p>
         </div>
       </section>
@@ -174,7 +179,7 @@ export function DashboardView(props: DashboardViewProps) {
           <div className="section-heading-row">
             <IconSparkles className="section-icon-lime" />
             <h2 id="creation-panel-heading" className="panel-heading">
-              O que queres criar hoje?
+              O que queres produzir hoje?
             </h2>
           </div>
           <span className="selected-objective-chip">
@@ -274,7 +279,7 @@ export function DashboardView(props: DashboardViewProps) {
                   </div>
                   <span className="upload-title">Adicionar imagem</span>
                   <span className="upload-formats">
-                    Foto, anúncio ou logótipo
+                    Foto de produto, anúncio ou logótipo
                   </span>
                 </div>
               )}
@@ -309,13 +314,13 @@ export function DashboardView(props: DashboardViewProps) {
               <IconSparkles className="field-row-icon" />
               <div className="field-control-col">
                 <label htmlFor="dash-intent-input" className="field-mini-label">
-                  Diz o que queres
+                  Briefing criativo
                 </label>
                 <textarea
                   id="dash-intent-input"
                   rows={2}
                   className="studio-prompt-area"
-                  placeholder="Ex: Deixa esta foto com aspecto de anúncio de luxo para Instagram"
+                  placeholder="Ex: Um anúncio moderno e luxuoso para lançamento no Instagram"
                   value={props.draft.userIntentPrompt ?? ""}
                   maxLength={220}
                   onChange={(e) =>
@@ -332,7 +337,7 @@ export function DashboardView(props: DashboardViewProps) {
               <IconTag className="field-row-icon" />
               <div className="field-control-col">
                 <label htmlFor="dash-brand-input" className="field-mini-label">
-                  Texto ou oferta (opcional)
+                  Marca, título ou oferta (opcional)
                 </label>
                 <input
                   id="dash-brand-input"
@@ -350,6 +355,60 @@ export function DashboardView(props: DashboardViewProps) {
                 />
               </div>
             </div>
+
+            <div className="brief-quick-selects">
+              <div className="field-control-col">
+                <label htmlFor="dash-material-select" className="field-mini-label">
+                  Tipo de material
+                </label>
+                <div className="select-wrapper boxed">
+                  <select
+                    id="dash-material-select"
+                    className="studio-select"
+                    value={props.draft.materialKind ?? "PRODUCT_PHOTO"}
+                    onChange={(e) =>
+                      props.onChangeDraft({
+                        ...props.draft,
+                        materialKind: e.target.value as UserMaterialKind
+                      })
+                    }
+                  >
+                    {USER_MATERIAL_KINDS.map((kind) => (
+                      <option key={kind.id} value={kind.id}>
+                        {kind.label}
+                      </option>
+                    ))}
+                  </select>
+                  <IconChevronDown className="select-chevron" />
+                </div>
+              </div>
+
+              <div className="field-control-col">
+                <label htmlFor="dash-audience-select" className="field-mini-label">
+                  Público-alvo
+                </label>
+                <div className="select-wrapper boxed">
+                  <select
+                    id="dash-audience-select"
+                    className="studio-select"
+                    value={props.draft.targetAudienceId ?? "BROAD_LIFESTYLE"}
+                    onChange={(e) =>
+                      props.onChangeDraft({
+                        ...props.draft,
+                        targetAudienceId: e.target.value
+                      })
+                    }
+                  >
+                    {STUDIO_TARGET_AUDIENCES.map((aud) => (
+                      <option key={aud.id} value={aud.id}>
+                        {aud.label}
+                      </option>
+                    ))}
+                  </select>
+                  <IconChevronDown className="select-chevron" />
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="cta-column">
@@ -359,7 +418,7 @@ export function DashboardView(props: DashboardViewProps) {
               onClick={props.onStartCreation}
             >
               <IconSparkles className="cta-sparkle" />
-              <span>Criar agora</span>
+              <span>Produzir agora</span>
               <IconArrowRight className="cta-arrow" />
             </button>
           </div>
@@ -378,9 +437,12 @@ export function DashboardView(props: DashboardViewProps) {
           <div className="section-heading-row">
             <IconGrid className="section-icon-lime" />
             <h2 id="objectives-section-heading" className="section-title">
-              Escolhe o que queres fazer
+              Escolhe o objectivo criativo
             </h2>
           </div>
+          <span className="selected-direction-hint">
+            {selectedObjective.description}
+          </span>
         </div>
 
         {visibleObjectives.length === 0 ? (
@@ -406,9 +468,6 @@ export function DashboardView(props: DashboardViewProps) {
                     className="direction-card-img"
                   />
                   <div className="direction-card-scrim" />
-                  {obj.isMotionOrVideo && (
-                    <span className="card-pending-pill">Em breve</span>
-                  )}
                   {isSelected && (
                     <span className="direction-check-badge" aria-hidden="true">
                       <IconCheck className="check-icon-xs" />
@@ -416,6 +475,9 @@ export function DashboardView(props: DashboardViewProps) {
                   )}
                   <div className="direction-card-caption">
                     <span className="direction-card-title">{obj.label}</span>
+                    <span className="direction-card-desc">
+                      {obj.statusNote}
+                    </span>
                   </div>
                 </button>
               );
@@ -429,7 +491,7 @@ export function DashboardView(props: DashboardViewProps) {
           <div className="section-heading-row">
             <IconClock className="section-icon-lime" />
             <h2 id="recent-projects-heading" className="section-title">
-              Criações recentes
+              Produções recentes
             </h2>
           </div>
           <button
@@ -459,7 +521,11 @@ export function DashboardView(props: DashboardViewProps) {
                 className="recent-card-img"
               />
               <div className="recent-card-overlay">
-                <span className="recent-badge local">Guardado</span>
+                <span className="recent-badge local">
+                  {saved.generationStatus === "PRODUCED"
+                    ? "Produzido"
+                    : "Guardado"}
+                </span>
                 <div className="recent-card-info">
                   <strong>{saved.title}</strong>
                   <span>{saved.objectiveLabel}</span>

@@ -11,6 +11,7 @@ export * from "./schemas/phase1-platform.js";
 
 export * from "./contracts/creative-direction-card.js";
 export * from "./contracts/api.js";
+export * from "./contracts/studio-production.js";
 
 export * from "./design/tokens.js";
 export * from "./client/studio-api-client.js";

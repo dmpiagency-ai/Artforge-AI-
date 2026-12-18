@@ -177,6 +177,7 @@ export const USER_MATERIAL_KINDS: ReadonlyArray<{
 
 export type CapabilityAvailability =
   | "LOCAL_ASSISTED_PREVIEW"
+  | "ACTIVE_INTERACTIVE_ENGINE"
   | "PLANNING_ONLY_PENDING_ENGINE";
 
 export interface CreationObjectiveOption {
@@ -194,60 +195,66 @@ export const CREATION_OBJECTIVES: readonly CreationObjectiveOption[] = [
   {
     id: "IMPROVE_IMAGE",
     label: "Melhorar imagem",
-    description: "Deixa qualquer foto ou imagem com acabamento profissional.",
+    description:
+      "Retoque de luz, cor e nitidez de estúdio mantendo o produto original intacto.",
     mappedDirectionId: "ARTISTIC_GRAPHIC_DESIGN",
-    availability: "LOCAL_ASSISTED_PREVIEW",
-    statusNote: "Composição assistida ativa · Edição IA avançada em breve",
+    availability: "ACTIVE_INTERACTIVE_ENGINE",
+    statusNote: "Motor de retoque e direcção de arte activo",
     producesCampaignVariations: false,
     isMotionOrVideo: false
   },
   {
     id: "CREATE_ADVERTISEMENT",
     label: "Criar anúncio",
-    description: "Transforma o teu produto num anúncio pronto a publicar.",
+    description:
+      "Transforma a imagem numa peça publicitária pronta a publicar com copy e destaque.",
     mappedDirectionId: "CORPORATE_CREATIVE_ADS",
-    availability: "LOCAL_ASSISTED_PREVIEW",
-    statusNote: "Composição publicitária ativa · Cenários IA em breve",
+    availability: "ACTIVE_INTERACTIVE_ENGINE",
+    statusNote: "Composição publicitária e copy IA activos",
     producesCampaignVariations: false,
     isMotionOrVideo: false
   },
   {
     id: "TRANSFORM_DESIGN",
     label: "Refazer design",
-    description: "Melhora um anúncio ou arte actual com visual mais limpo.",
+    description:
+      "Reorganiza anúncios ou artes existentes com hierarquia editorial limpa e contraste.",
     mappedDirectionId: "ARTISTIC_GRAPHIC_DESIGN",
-    availability: "LOCAL_ASSISTED_PREVIEW",
-    statusNote: "Reorganização visual ativa · Edição IA avançada em breve",
+    availability: "ACTIVE_INTERACTIVE_ENGINE",
+    statusNote: "Redesign editorial e harmonização de paleta activos",
     producesCampaignVariations: false,
     isMotionOrVideo: false
   },
   {
     id: "CREATE_CAMPAIGN",
     label: "Criar campanha",
-    description: "Cria várias versões prontas para Feed, Anúncios e Stories.",
+    description:
+      "Produz um pack coordenado para Feed (1:1), Anúncio (4:5) e Stories (9:16).",
     mappedDirectionId: "PERFORMANCE_MARKETING",
-    availability: "LOCAL_ASSISTED_PREVIEW",
-    statusNote: "3 formatos coordenados ativos · Cenários IA em breve",
+    availability: "ACTIVE_INTERACTIVE_ENGINE",
+    statusNote: "Pack multi-formato com exportação coordenada activo",
     producesCampaignVariations: true,
     isMotionOrVideo: false
   },
   {
     id: "ANIMATE_ART",
     label: "Animar arte",
-    description: "Dá movimento a imagens, anúncios e logótipos.",
+    description:
+      "Dá movimento cinemático, luz dinâmica e entrada de texto a imagens e logótipos.",
     mappedDirectionId: "CORPORATE_CREATIVE_ADS",
-    availability: "PLANNING_ONLY_PENDING_ENGINE",
-    statusNote: "Animação de vídeo em breve · Plano visual disponível",
+    availability: "ACTIVE_INTERACTIVE_ENGINE",
+    statusNote: "Estúdio de animação interactivo e exportação WebM activos",
     producesCampaignVariations: false,
     isMotionOrVideo: true
   },
   {
     id: "CREATE_VIDEO",
     label: "Criar vídeo",
-    description: "Cria vídeos comerciais e filmes curtos do teu produto.",
+    description:
+      "Cria vídeos comerciais em 4 cenas com guião editável, câmara suave e exportação.",
     mappedDirectionId: "CINEMATIC_PRODUCT_FILM",
-    availability: "PLANNING_ONLY_PENDING_ENGINE",
-    statusNote: "Geração de vídeo em breve · Roteiro visual disponível",
+    availability: "ACTIVE_INTERACTIVE_ENGINE",
+    statusNote: "Estúdio de vídeo comercial em 4 cenas e exportação WebM activos",
     producesCampaignVariations: false,
     isMotionOrVideo: true
   }
@@ -652,7 +659,12 @@ export const StudioProjectDraftSchema = z.object({
   storyPremiseHint: z.string(),
   asset: LocalSelectedAssetSchema.nullable(),
   persistenceScope: z.literal("LOCAL_ONLY"),
-  generationStatus: z.literal("AWAITING_PHASE_INTEGRATION"),
+  generationStatus: z.enum([
+    "AWAITING_PHASE_INTEGRATION",
+    "READY",
+    "PRODUCED"
+  ]),
+  lastProductionJobId: z.string().min(1).optional(),
   createdAtIso: z.iso.datetime(),
   updatedAtIso: z.iso.datetime()
 });

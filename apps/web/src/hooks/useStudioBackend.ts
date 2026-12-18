@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type BackendHealthResponse,
   type CreativeDirectionCardDTO,
+  type StudioJobSummary,
+  type StudioProduceRequest,
+  type StudioProductionResult,
   StudioApiClientError,
   createStudioApiClient
 } from "@artforge/shared";
@@ -31,10 +34,12 @@ export interface StudioBackendState {
   readonly loading: boolean;
   readonly health: BackendHealthResponse | null;
   readonly directions: readonly CreativeDirectionCardDTO[];
+  readonly recentJobs: readonly StudioJobSummary[];
   readonly errorMessage: string | null;
   readonly lastCheckedAtIso: string | null;
   refresh(): Promise<void>;
   fetchDirectionDetail(slug: string): Promise<CreativeDirectionCardDTO>;
+  produceStudio(request: StudioProduceRequest): Promise<StudioProductionResult>;
 }
 
 export function useStudioBackend(): StudioBackendState {
@@ -57,6 +62,7 @@ export function useStudioBackend(): StudioBackendState {
   const [directions, setDirections] = useState<
     readonly CreativeDirectionCardDTO[]
   >([]);
+  const [recentJobs, setRecentJobs] = useState<readonly StudioJobSummary[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastCheckedAtIso, setLastCheckedAtIso] = useState<string | null>(null);
 
@@ -80,13 +86,15 @@ export function useStudioBackend(): StudioBackendState {
         const candidateClient = createStudioApiClient({
           baseUrl: candidateUrl
         });
-        const [healthRes, catalogRes] = await Promise.all([
+        const [healthRes, catalogRes, jobsRes] = await Promise.all([
           candidateClient.getHealth(),
-          candidateClient.listCreativeDirections()
+          candidateClient.listCreativeDirections(),
+          candidateClient.listStudioJobs().catch(() => ({ jobs: [] }))
         ]);
         setActiveBaseUrl(candidateUrl);
         setHealth(healthRes);
         setDirections(catalogRes.directions);
+        setRecentJobs(jobsRes.jobs);
         setLastCheckedAtIso(new Date().toISOString());
         setLoading(false);
         return;
@@ -97,16 +105,17 @@ export function useStudioBackend(): StudioBackendState {
 
     setHealth(null);
     setDirections([]);
+    setRecentJobs([]);
     setLastCheckedAtIso(new Date().toISOString());
     if (lastErr instanceof StudioApiClientError) {
       setErrorMessage(
-        `${lastErr.message} Confirma que o serviço backend está ativo na porta 8081 ("npm run dev:api").`
+        `${lastErr.message} Confirma que o servidor ARTFORGE AI está activo.`
       );
     } else {
       setErrorMessage(
         lastErr instanceof Error
           ? lastErr.message
-          : "Não foi possível estabelecer ligação ao backend ARTFORGE AI (porta 8081)."
+          : "Não foi possível estabelecer ligação ao servidor ARTFORGE AI."
       );
     }
     setLoading(false);
@@ -120,6 +129,30 @@ export function useStudioBackend(): StudioBackendState {
     async (slug: string) => {
       const client = createStudioApiClient({ baseUrl: activeBaseUrl });
       return client.getCreativeDirectionBySlug(slug);
+    },
+    [activeBaseUrl]
+  );
+
+  const produceStudio = useCallback(
+    async (request: StudioProduceRequest): Promise<StudioProductionResult> => {
+      const client = createStudioApiClient({ baseUrl: activeBaseUrl });
+      const result = await client.produceStudioAsset(request);
+      setRecentJobs((prev) => {
+        const summary: StudioJobSummary = {
+          jobId: result.jobId,
+          objectiveId: result.objectiveId,
+          directionId: result.directionId,
+          title: result.creativeConceptTitle,
+          runtimeMode: result.runtimeMode,
+          engineSource: result.engineSource,
+          createdAtIso: result.createdAtIso
+        };
+        return [summary, ...prev.filter((j) => j.jobId !== result.jobId)].slice(
+          0,
+          50
+        );
+      });
+      return result;
     },
     [activeBaseUrl]
   );
@@ -139,9 +172,11 @@ export function useStudioBackend(): StudioBackendState {
     loading,
     health,
     directions,
+    recentJobs,
     errorMessage,
     lastCheckedAtIso,
     refresh,
-    fetchDirectionDetail
+    fetchDirectionDetail,
+    produceStudio
   };
 }

@@ -1,15 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CREATION_OBJECTIVES,
   type CreationObjectiveOption,
   type CreativeDirectionCardDTO,
   type LocalSelectedAsset,
+  STUDIO_TARGET_AUDIENCES,
+  type StudioAssetOpticalHints,
   type StudioBriefDraft,
+  type StudioCopySuggestion,
+  type StudioProductionResult,
+  USER_MATERIAL_KINDS,
+  type UserMaterialKind,
   resolveAutomaticCreativePlan,
   validateStudioCreationForm
 } from "@artforge/shared";
 import { StudioCanvasStage } from "../components/StudioCanvasStage.js";
-import { IconImageFrame, IconSparkles } from "../components/StudioIcons.js";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconImageFrame,
+  IconSparkles
+} from "../components/StudioIcons.js";
+import { StudioMotionStage } from "../components/StudioMotionStage.js";
 import { readBrowserImageFile } from "../utils/fileImageReader.js";
 import {
   type OpticalVisualAnalysis,
@@ -31,6 +43,11 @@ export interface StudioWorkspaceViewProps {
   readonly onResetNewProject: () => void;
   readonly statusBanner: string | null;
   readonly onOpenProjects: () => void;
+  readonly productionResult: StudioProductionResult | null;
+  readonly producing: boolean;
+  readonly productionError: string | null;
+  readonly onRunProduction: (opticalHints?: StudioAssetOpticalHints) => void;
+  readonly onApplyCopySuggestion: (suggestion: StudioCopySuggestion) => void;
 }
 
 export function StudioWorkspaceView(props: StudioWorkspaceViewProps) {
@@ -107,6 +124,35 @@ export function StudioWorkspaceView(props: StudioWorkspaceViewProps) {
     draft: props.draft
   });
 
+  const buildOpticalHints = useCallback(():
+    | StudioAssetOpticalHints
+    | undefined => {
+    if (!sourceAnalysis) {
+      return props.asset
+        ? {
+            fileName: props.asset.fileName,
+            mimeType: props.asset.mimeType,
+            width: props.asset.width,
+            height: props.asset.height
+          }
+        : undefined;
+    }
+    return {
+      fileName: props.asset?.fileName,
+      mimeType: props.asset?.mimeType,
+      width: sourceAnalysis.width || props.asset?.width,
+      height: sourceAnalysis.height || props.asset?.height,
+      meanLuminance: sourceAnalysis.meanLuminance,
+      contrastSpread: sourceAnalysis.contrastSpread,
+      dominantHex: sourceAnalysis.dominantHex,
+      secondaryHex: sourceAnalysis.secondaryHex,
+      accentHex: sourceAnalysis.accentHex
+    };
+  }, [
+    props.asset,
+    sourceAnalysis
+  ]);
+
   const handleFileChange = async (
     files: FileList | null,
     isReference = false
@@ -132,6 +178,15 @@ export function StudioWorkspaceView(props: StudioWorkspaceViewProps) {
     setShowMissingHint(false);
     props.onSaveLocalDraft();
   };
+
+  const handleSelectAccentHex = (hex: string) => {
+    props.onChangeDraft({
+      ...props.draft,
+      paletteOverridesHex: [hex]
+    });
+  };
+
+  const result = props.productionResult;
 
   return (
     <div className="subview-stack">
@@ -164,73 +219,138 @@ export function StudioWorkspaceView(props: StudioWorkspaceViewProps) {
       </div>
 
       <div className="studio-result-layout">
-        <div className="studio-card result-hero-card">
-          {plan.objective.isMotionOrVideo ? (
-            <div className="motion-plan-stack">
-              <div className="alert-banner alert-pending" role="status">
-                <div className="alert-copy">
-                  <strong>Em breve</strong>
-                  <span>Vídeo e animação chegam na próxima actualização.</span>
+        <div className="studio-stage-column">
+          <div className="studio-card result-hero-card">
+            {plan.objective.isMotionOrVideo
+              ? activeDirection && (
+                  <StudioMotionStage
+                    asset={props.asset}
+                    sourceAnalysis={sourceAnalysis}
+                    referenceAnalysis={referenceAnalysis}
+                    plan={plan}
+                    directionId={activeDirection.id}
+                    draft={props.draft}
+                    productionResult={result}
+                    onSaveCreation={triggerSave}
+                    savedJustNow={Boolean(props.statusBanner)}
+                  />
+                )
+              : activeDirection && (
+                  <StudioCanvasStage
+                    asset={props.asset}
+                    referenceAsset={props.referenceAsset}
+                    sourceAnalysis={sourceAnalysis}
+                    referenceAnalysis={referenceAnalysis}
+                    plan={plan}
+                    directionId={activeDirection.id}
+                    draft={props.draft}
+                    productionResult={result}
+                    activeVariationIndex={activeVariationIdx}
+                    onSelectVariationIndex={setActiveVariationIdx}
+                    onChangeRevisionPreset={(preset) =>
+                      props.onChangeDraft({
+                        ...props.draft,
+                        revisionPreset: preset
+                      })
+                    }
+                    onSelectAccentHex={handleSelectAccentHex}
+                    onSaveCreation={triggerSave}
+                    savedJustNow={Boolean(props.statusBanner)}
+                  />
+                )}
+          </div>
+
+          {result && (
+            <section
+              className="studio-card production-report-panel"
+              aria-labelledby="production-report-heading"
+            >
+              <div className="production-report-head">
+                <div>
+                  <h2
+                    id="production-report-heading"
+                    className="card-section-title"
+                  >
+                    {result.creativeConceptTitle}
+                  </h2>
+                  <p className="production-thesis-text">
+                    {result.visualThesisPt}
+                  </p>
                 </div>
+                <span className="production-engine-meta">
+                  {result.engineSource === "GEMINI_LIVE_API"
+                    ? "Gemini Live"
+                    : "Motor Studio"}
+                </span>
               </div>
 
-              {props.asset && (
-                <div className="studio-large-preview">
-                  <img
-                    src={props.asset.uri}
-                    alt={props.asset.fileName}
-                    className="studio-large-img"
-                  />
-                </div>
-              )}
-
-              <div className="storyboard-mini-grid">
-                {plan.motionStoryboardBeats.map((beat) => (
-                  <div key={beat.step} className="storyboard-beat-card">
-                    <div className="beat-head">
-                      <strong>
-                        {beat.step}. {beat.title}
-                      </strong>
-                      <span className="meta-tag">{beat.timing}</span>
+              <div className="pipeline-stages-row">
+                {result.stages.map((st) => (
+                  <div key={st.stageId} className="pipeline-stage-item">
+                    <span className="stage-check-icon" aria-hidden="true">
+                      <IconCheck className="check-icon-xs" />
+                    </span>
+                    <div className="stage-copy">
+                      <strong>{st.labelPt}</strong>
+                      <span>{st.summaryPt}</span>
                     </div>
-                    <p>{beat.action}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="result-actions-bar">
-                <button
-                  type="button"
-                  className="btn-lime-cta"
-                  onClick={triggerSave}
-                >
-                  <IconSparkles className="cta-sparkle" />
-                  <span>Guardar ideia</span>
-                </button>
+              <div className="production-notes-strip">
+                <span>
+                  <strong>Direcção:</strong> {result.directionTitlePt}
+                </span>
+                <span>
+                  <strong>Iluminação:</strong> {result.lightingNotePt}
+                </span>
               </div>
-            </div>
-          ) : (
-            activeDirection && (
-              <StudioCanvasStage
-                asset={props.asset}
-                referenceAsset={props.referenceAsset}
-                sourceAnalysis={sourceAnalysis}
-                referenceAnalysis={referenceAnalysis}
-                plan={plan}
-                directionId={activeDirection.id}
-                draft={props.draft}
-                activeVariationIndex={activeVariationIdx}
-                onSelectVariationIndex={setActiveVariationIdx}
-                onChangeRevisionPreset={(preset) =>
-                  props.onChangeDraft({
-                    ...props.draft,
-                    revisionPreset: preset
-                  })
-                }
-                onSaveCreation={triggerSave}
-                savedJustNow={Boolean(props.statusBanner)}
-              />
-            )
+
+              <div className="production-subblock">
+                <h3 className="production-subhead">
+                  Sugestões de Texto (clica para aplicar na imagem)
+                </h3>
+                <div className="copy-suggestions-grid">
+                  {result.copySuggestions.map((item) => (
+                    <div key={item.id} className="copy-suggestion-card">
+                      <span className="copy-tone-label">{item.angleLabel}</span>
+                      <strong className="copy-headline">{item.headline}</strong>
+                      <span className="copy-subheadline">
+                        {item.offerLine} · {item.ctaLabel}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-ghost-sm"
+                        onClick={() => props.onApplyCopySuggestion(item)}
+                      >
+                        Aplicar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="production-subblock">
+                <h3 className="production-subhead">Controlo de Qualidade</h3>
+                <div className="quality-checks-grid">
+                  {result.qualityChecks.map((qc) => (
+                    <div key={qc.id} className="quality-check-row">
+                      <span
+                        className={`qc-marker ${qc.passed ? "passed" : "warn"}`}
+                        aria-hidden="true"
+                      >
+                        {qc.passed ? "✓" : "!"}
+                      </span>
+                      <div className="qc-copy">
+                        <strong>{qc.labelPt}</strong>
+                        <span>{qc.notePt}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
           )}
         </div>
 
@@ -335,9 +455,27 @@ export function StudioWorkspaceView(props: StudioWorkspaceViewProps) {
             ))}
           </div>
 
+          <button
+            type="button"
+            className="btn-lime-cta full-width"
+            disabled={props.producing}
+            onClick={() => props.onRunProduction(buildOpticalHints())}
+          >
+            <IconSparkles className="cta-sparkle" />
+            <span>
+              {props.producing ? "A produzir..." : "Gerar Produção"}
+            </span>
+          </button>
+
+          {props.productionError && (
+            <div className="inline-validation-msg error" role="alert">
+              {props.productionError}
+            </div>
+          )}
+
           <div className="form-group">
             <label htmlFor="studio-intent" className="form-label">
-              O que queres criar?
+              Briefing criativo
             </label>
             <textarea
               id="studio-intent"
@@ -393,6 +531,60 @@ export function StudioWorkspaceView(props: StudioWorkspaceViewProps) {
                 })
               }
             />
+          </div>
+
+          <div className="form-two-col">
+            <div className="form-group">
+              <label htmlFor="studio-material" className="form-label">
+                Material
+              </label>
+              <div className="select-wrapper boxed">
+                <select
+                  id="studio-material"
+                  className="studio-select"
+                  value={props.draft.materialKind ?? "PRODUCT_PHOTO"}
+                  onChange={(e) =>
+                    props.onChangeDraft({
+                      ...props.draft,
+                      materialKind: e.target.value as UserMaterialKind
+                    })
+                  }
+                >
+                  {USER_MATERIAL_KINDS.map((kind) => (
+                    <option key={kind.id} value={kind.id}>
+                      {kind.label}
+                    </option>
+                  ))}
+                </select>
+                <IconChevronDown className="select-chevron" />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="studio-audience" className="form-label">
+                Público-alvo
+              </label>
+              <div className="select-wrapper boxed">
+                <select
+                  id="studio-audience"
+                  className="studio-select"
+                  value={props.draft.targetAudienceId ?? "BROAD_LIFESTYLE"}
+                  onChange={(e) =>
+                    props.onChangeDraft({
+                      ...props.draft,
+                      targetAudienceId: e.target.value
+                    })
+                  }
+                >
+                  {STUDIO_TARGET_AUDIENCES.map((aud) => (
+                    <option key={aud.id} value={aud.id}>
+                      {aud.label}
+                    </option>
+                  ))}
+                </select>
+                <IconChevronDown className="select-chevron" />
+              </div>
+            </div>
           </div>
 
           {showMissingHint && (

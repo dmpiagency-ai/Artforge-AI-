@@ -9,7 +9,9 @@ import {
   type ApiErrorResponse,
   ApiErrorResponseSchema,
   CreativeDirectionCardDTOSchema,
-  CreativeDirectionCatalogResponseSchema
+  CreativeDirectionCatalogResponseSchema,
+  StudioJobListResponseSchema,
+  StudioProductionResultSchema
 } from "@artforge/shared";
 import type { RuntimeConfig } from "../config/runtime-config.js";
 import { AssetIntakeError } from "../services/asset-intake.service.js";
@@ -22,11 +24,16 @@ import {
   InternalQuotaAndRateLimitService,
   QuotaOrRateLimitError
 } from "../services/internal-quota-rate-limit.service.js";
+import {
+  StudioProductionService,
+  StudioProductionUpstreamError
+} from "../services/studio-production.service.js";
 
 export interface ApiServerDependencies {
   readonly config: RuntimeConfig;
   readonly catalogService?: CreativeDirectionCatalogService;
   readonly quotaService?: InternalQuotaAndRateLimitService;
+  readonly productionService?: StudioProductionService;
   readonly webDistDir?: string;
 }
 
@@ -81,7 +88,7 @@ function computeWeakEtag(payload: unknown): string {
  * Phase 1 exposes `/health` and the public Creative Directions Catalog endpoints.
  */
 export function createApiServer(deps: ApiServerDependencies): FastifyInstance {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, bodyLimit: 1_048_576 });
   const catalogService =
     deps.catalogService ??
     new CreativeDirectionCatalogService(
@@ -90,10 +97,20 @@ export function createApiServer(deps: ApiServerDependencies): FastifyInstance {
   const quotaService =
     deps.quotaService ??
     new InternalQuotaAndRateLimitService(new InMemoryQuotaStore());
+  const productionService =
+    deps.productionService ??
+    new StudioProductionService({
+      config: deps.config,
+      catalogService,
+      geminiApiKey:
+        deps.config.runtimeMode === "live"
+          ? process.env.GEMINI_API_KEY
+          : undefined
+    });
 
   void app.register(cors, {
     origin: deps.config.nodeEnv === "production" ? false : true,
-    methods: ["GET", "OPTIONS"]
+    methods: ["GET", "POST", "DELETE", "OPTIONS"]
   });
 
   if (deps.config.nodeEnv !== "production") {
@@ -136,6 +153,12 @@ export function createApiServer(deps: ApiServerDependencies): FastifyInstance {
         );
     }
 
+    if (err instanceof StudioProductionUpstreamError) {
+      return reply
+        .status(err.httpStatus)
+        .send(buildErrorBody("INTERNAL_ERROR", err.message, request.id));
+    }
+
     if (err instanceof ZodError) {
       return reply
         .status(400)
@@ -162,9 +185,15 @@ export function createApiServer(deps: ApiServerDependencies): FastifyInstance {
   app.get("/health", async () => {
     return {
       status: "ok",
-      phase: 1,
+      phase: 3,
       runtimeMode: deps.config.runtimeMode,
-      isSyntheticTestFixture: deps.config.isSyntheticTestFixture
+      isSyntheticTestFixture: deps.config.isSyntheticTestFixture,
+      capabilities: {
+        productionPipeline: true,
+        motionStudio: true,
+        campaignPackExport: true,
+        geminiLiveEnabled: productionService.isGeminiLiveEnabled()
+      }
     };
   });
 
@@ -234,6 +263,67 @@ export function createApiServer(deps: ApiServerDependencies): FastifyInstance {
         .header("X-RateLimit-Remaining", String(rate.remaining));
 
       return validated;
+    }
+  );
+
+  app.post("/api/v1/studio/produce", async (request, reply) => {
+    const subjectKey = request.ip || "unknown";
+    const rate = await quotaService.checkAndConsumeRateLimit({
+      subjectKey,
+      operation: "JOB_CREATE"
+    });
+
+    const result = StudioProductionResultSchema.parse(
+      await productionService.produce(request.body)
+    );
+
+    void reply
+      .header("Cache-Control", "no-store")
+      .header("X-RateLimit-Limit", String(rate.limit))
+      .header("X-RateLimit-Remaining", String(rate.remaining));
+
+    return result;
+  });
+
+  app.get("/api/v1/studio/jobs", async (_request, reply) => {
+    const payload = StudioJobListResponseSchema.parse({
+      jobs: productionService.listJobs()
+    });
+    void reply.header("Cache-Control", "no-store");
+    return payload;
+  });
+
+  app.get<{ Params: { jobId: string } }>(
+    "/api/v1/studio/jobs/:jobId",
+    async (request, reply) => {
+      const rawJobId = request.params.jobId;
+      if (!/^[a-zA-Z0-9_-]{3,80}$/.test(rawJobId)) {
+        return reply
+          .status(400)
+          .send(
+            buildErrorBody(
+              "VALIDATION_ERROR",
+              "Invalid job identifier format.",
+              request.id
+            )
+          );
+      }
+
+      const found = productionService.getJob(rawJobId);
+      if (!found) {
+        return reply
+          .status(404)
+          .send(
+            buildErrorBody(
+              "NOT_FOUND",
+              `Studio production job "${rawJobId}" was not found.`,
+              request.id
+            )
+          );
+      }
+
+      void reply.header("Cache-Control", "no-store");
+      return StudioProductionResultSchema.parse(found);
     }
   );
 

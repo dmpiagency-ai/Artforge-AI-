@@ -219,7 +219,7 @@ describe("@artforge/shared — Design Tokens, Studio Workflow & API Client", () 
       objectiveId: "ANIMATE_ART",
       materialKind: "LOGO_OR_BRAND_MARK"
     });
-    expect(motionPlan.objective.availability).toBe("PLANNING_ONLY_PENDING_ENGINE");
+    expect(motionPlan.objective.availability).toBe("ACTIVE_INTERACTIVE_ENGINE");
     expect(motionPlan.motionStoryboardBeats).toHaveLength(4);
 
     const draftRecord = StudioProjectDraftSchema.parse({

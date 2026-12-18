@@ -13,6 +13,7 @@ export * from "./services/usage-telemetry.service.js";
 export * from "./services/asset-intake.service.js";
 export * from "./directions/catalog-data.js";
 export * from "./services/creative-direction-catalog.service.js";
+export * from "./services/studio-production.service.js";
 export * from "./entrypoints/api-server.js";
 export * from "./providers/index.js";
 

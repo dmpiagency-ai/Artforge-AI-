@@ -75,7 +75,7 @@ export function ProjectsView(props: ProjectsViewProps) {
           onClick={props.onCreateNew}
         >
           <IconSparkles className="cta-sparkle" />
-          <span>Nova criação</span>
+          <span>Nova produção</span>
         </button>
       </div>
 
@@ -107,6 +107,10 @@ export function ProjectsView(props: ProjectsViewProps) {
           <h2>
             {props.drafts.length === 0 ? "Sem projectos" : "Sem resultados"}
           </h2>
+          <p>
+            Escolhe um dos exemplos abaixo para abrir imediatamente o motor de
+            produção no Studio.
+          </p>
           <div
             className="recent-projects-grid"
             style={{ width: "100%", marginTop: 12 }}
@@ -146,12 +150,18 @@ export function ProjectsView(props: ProjectsViewProps) {
                   alt={item.title}
                   className="project-detail-img"
                 />
-                <span className="recent-badge local">Guardado</span>
+                <span className="recent-badge local">
+                  {item.generationStatus === "PRODUCED"
+                    ? "Produzido"
+                    : "Guardado"}
+                </span>
               </div>
               <div className="project-detail-body">
                 <h3>{item.title}</h3>
                 <p className="project-meta-line">
-                  <strong>{item.objectiveLabel}</strong>
+                  <strong>{item.objectiveLabel}</strong> ·{" "}
+                  {item.targetAspectRatios.join(", ")} ·{" "}
+                  {item.targetAudienceLabel}
                 </p>
                 {item.offerOrHeadlineHint && (
                   <p className="project-meta-sub">{item.offerOrHeadlineHint}</p>
@@ -193,6 +203,7 @@ export interface LibraryViewProps {
   readonly referenceAsset: LocalSelectedAsset | null;
   readonly drafts: readonly StudioProjectDraft[];
   readonly onSelectAssetAndEdit: (asset: LocalSelectedAsset) => void;
+  readonly onSelectReferenceAsset: (asset: LocalSelectedAsset) => void;
 }
 
 export function LibraryView(props: LibraryViewProps) {
@@ -251,6 +262,10 @@ export function LibraryView(props: LibraryViewProps) {
         <div className="empty-state-panel">
           <IconImageFrame className="empty-state-icon" />
           <h2>Biblioteca vazia</h2>
+          <p>
+            Carrega fotos de produto, anúncios actuais ou logótipos para
+            reutilizar como imagem principal ou referência de estilo.
+          </p>
           <button
             type="button"
             className="btn-secondary"
@@ -276,15 +291,24 @@ export function LibraryView(props: LibraryViewProps) {
                 <p className="project-meta-line">
                   {item.width && item.height
                     ? `${item.width} × ${item.height} px`
-                    : ""}
+                    : "Resolução verificada no Studio"}
                 </p>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => props.onSelectAssetAndEdit(item)}
-                >
-                  Transformar no Studio
-                </button>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => props.onSelectAssetAndEdit(item)}
+                  >
+                    Usar como principal
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost-sm"
+                    onClick={() => props.onSelectReferenceAsset(item)}
+                  >
+                    Usar como referência
+                  </button>
+                </div>
               </div>
             </article>
           ))}
@@ -313,7 +337,13 @@ export function ModelsCatalogView(props: ModelsCatalogViewProps) {
   return (
     <div className="subview-stack">
       <div className="subview-header">
-        <h1 className="subview-title">Modelos</h1>
+        <div>
+          <h1 className="subview-title">Modelos Criativos</h1>
+          <p className="subview-subtitle">
+            Todos os 6 motores de produção estão activos para retoque,
+            publicidade, redesenho, campanhas multi-formato, animação e vídeo.
+          </p>
+        </div>
       </div>
 
       <div className="models-catalog-grid">
@@ -330,19 +360,17 @@ export function ModelsCatalogView(props: ModelsCatalogViewProps) {
                   alt={obj.label}
                   className="model-catalog-img"
                 />
-                {obj.isMotionOrVideo && (
-                  <span className="recent-badge template">Em breve</span>
-                )}
               </div>
               <div className="model-catalog-body">
                 <h2>{obj.label}</h2>
                 <p className="model-desc">{obj.description}</p>
+                <p className="project-status-note">{obj.statusNote}</p>
                 <button
                   type="button"
                   className="btn-lime-cta"
                   onClick={() => props.onChooseObjectiveForStudio(obj)}
                 >
-                  <span>Usar</span>
+                  <span>Abrir no Studio</span>
                   <IconArrowRight className="cta-arrow" />
                 </button>
               </div>
@@ -362,6 +390,7 @@ export interface SettingsViewProps {
 
 export function SettingsView(props: SettingsViewProps) {
   const { backend } = props;
+  const caps = backend.health?.capabilities;
   return (
     <div className="subview-stack">
       <div className="subview-header">
@@ -380,7 +409,7 @@ export function SettingsView(props: SettingsViewProps) {
           <h2 className="card-section-title">Estado do Serviço</h2>
           <div className="settings-kv-list">
             <div className="kv-row">
-              <span>Estado</span>
+              <span>Estado da API</span>
               <strong
                 className={
                   backend.health
@@ -393,8 +422,16 @@ export function SettingsView(props: SettingsViewProps) {
                 {backend.loading
                   ? "A verificar..."
                   : backend.health
-                    ? `OK (${backend.health.runtimeMode})`
-                    : "Indisponível / Offline"}
+                    ? "Activa"
+                    : "Sem ligação"}
+              </strong>
+            </div>
+            <div className="kv-row">
+              <span>Motor IA activo</span>
+              <strong className="status-text-ok">
+                {caps?.geminiLiveEnabled
+                  ? "Gemini Live (Servidor)"
+                  : "Motor Determinístico Integrado"}
               </strong>
             </div>
             <div className="kv-row">
@@ -402,7 +439,7 @@ export function SettingsView(props: SettingsViewProps) {
               <code>{backend.resolvedApiBaseUrl}</code>
             </div>
             <div className="kv-row">
-              <span>Estilos sincronizados</span>
+              <span>Direcções sincronizadas</span>
               <strong>{backend.directions.length} / 5</strong>
             </div>
           </div>
@@ -418,12 +455,26 @@ export function SettingsView(props: SettingsViewProps) {
           <h2 className="card-section-title">Capacidades &amp; Projectos</h2>
           <div className="settings-kv-list">
             <div className="kv-row">
-              <span>Análise óptica &amp; composição assistida</span>
-              <strong className="status-text-ok">Activa</strong>
+              <span>Pipeline de produção criativa</span>
+              <strong className="status-text-ok">
+                {caps?.productionPipeline ? "Activa" : "A aguardar API"}
+              </strong>
             </div>
             <div className="kv-row">
-              <span>Transformação generativa &amp; vídeo IA</span>
-              <strong>Pendente de integração</strong>
+              <span>Estúdio de animação &amp; vídeo WebM</span>
+              <strong className="status-text-ok">
+                {caps?.motionStudio ? "Activo" : "A aguardar API"}
+              </strong>
+            </div>
+            <div className="kv-row">
+              <span>Exportação multi-formato de campanha</span>
+              <strong className="status-text-ok">
+                {caps?.campaignPackExport ? "Activa" : "A aguardar API"}
+              </strong>
+            </div>
+            <div className="kv-row">
+              <span>Produções executadas nesta sessão</span>
+              <strong>{backend.recentJobs.length}</strong>
             </div>
             <div className="kv-row">
               <span>Projectos locais guardados</span>

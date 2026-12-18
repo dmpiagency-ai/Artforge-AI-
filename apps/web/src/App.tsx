@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CREATION_OBJECTIVES,
+  type CreationObjectiveId,
   type CreationObjectiveOption,
   type CreativeDirectionCardDTO,
   type LocalSelectedAsset,
+  type StudioAssetOpticalHints,
   type StudioBriefDraft,
+  type StudioCopySuggestion,
   type StudioInspirationPreset,
+  type StudioProduceRequest,
+  type StudioProductionResult,
   type StudioProjectDraft,
   createInitialBriefDraft,
   resolveAutomaticCreativePlan,
@@ -65,6 +70,12 @@ export function App() {
     null
   );
 
+  const [productionResult, setProductionResult] =
+    useState<StudioProductionResult | null>(null);
+  const [producing, setProducing] = useState(false);
+  const [productionError, setProductionError] = useState<string | null>(null);
+  const productionSeqRef = useRef(0);
+
   useEffect(() => {
     setStartErrors([]);
   }, [asset, referenceAsset, selectedDirection, briefDraft]);
@@ -101,6 +112,73 @@ export function App() {
     selectedDirection?.id
   ]);
 
+  const executeProduction = useCallback(
+    async (params: {
+      readonly draftSnapshot: StudioBriefDraft;
+      readonly directionOverride?: CreativeDirectionCardDTO | null;
+      readonly hasReference?: boolean;
+      readonly opticalHints?: StudioAssetOpticalHints;
+    }) => {
+      const seq = ++productionSeqRef.current;
+      setProducing(true);
+      setProductionError(null);
+
+      const objectiveId = (params.draftSnapshot.objectiveId ??
+        "CREATE_ADVERTISEMENT") as CreationObjectiveId;
+      const autoPlan = resolveAutomaticCreativePlan({
+        objectiveId,
+        userIntentPrompt: params.draftSnapshot.userIntentPrompt,
+        materialKind: params.draftSnapshot.materialKind,
+        hasReferenceAsset: params.hasReference ?? Boolean(referenceAsset)
+      });
+      const resolvedDirectionId =
+        params.directionOverride?.id ??
+        autoPlan.recommendedDirectionId ??
+        selectedDirection?.id ??
+        "CORPORATE_CREATIVE_ADS";
+
+      const requestPayload: StudioProduceRequest = {
+        objectiveId,
+        directionId: resolvedDirectionId,
+        productOrBrandName: params.draftSnapshot.productOrBrandName.trim(),
+        userIntentPrompt: (params.draftSnapshot.userIntentPrompt ?? "").trim(),
+        offerOrHeadlineHint: params.draftSnapshot.offerOrHeadlineHint.trim(),
+        targetAudienceId:
+          params.draftSnapshot.targetAudienceId || "BROAD_LIFESTYLE",
+        materialKind: params.draftSnapshot.materialKind ?? "PRODUCT_PHOTO",
+        revisionPreset: params.draftSnapshot.revisionPreset ?? "BALANCED",
+        targetAspectRatios:
+          params.draftSnapshot.targetAspectRatios.length > 0
+            ? [...params.draftSnapshot.targetAspectRatios]
+            : ["1:1"],
+        qualityTier: params.draftSnapshot.qualityTier ?? "STANDARD",
+        hasReferenceAsset: params.hasReference ?? Boolean(referenceAsset),
+        assetHints: params.opticalHints
+      };
+
+      try {
+        const res = await backend.produceStudio(requestPayload);
+        if (seq === productionSeqRef.current) {
+          setProductionResult(res);
+          setProductionError(null);
+        }
+      } catch (err) {
+        if (seq === productionSeqRef.current) {
+          setProductionError(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível concluir a produção criativa."
+          );
+        }
+      } finally {
+        if (seq === productionSeqRef.current) {
+          setProducing(false);
+        }
+      }
+    },
+    [backend, referenceAsset, selectedDirection?.id]
+  );
+
   const handleSelectObjective = (objective: CreationObjectiveOption) => {
     const matched =
       backend.directions.find((d) => d.id === objective.mappedDirectionId) ??
@@ -108,13 +186,21 @@ export function App() {
     if (matched) {
       setSelectedDirection(matched);
     }
-    setBriefDraft((prev) => ({
-      ...prev,
+    const nextDraft: StudioBriefDraft = {
+      ...briefDraft,
       objectiveId: objective.id,
       targetAspectRatios: matched
         ? [matched.defaultAspectRatio]
-        : prev.targetAspectRatios
-    }));
+        : briefDraft.targetAspectRatios
+    };
+    setBriefDraft(nextDraft);
+
+    if (activeNav === "STUDIO") {
+      void executeProduction({
+        draftSnapshot: nextDraft,
+        directionOverride: matched
+      });
+    }
   };
 
   const handleStartCreationFromOverview = () => {
@@ -138,12 +224,17 @@ export function App() {
         direction: selectedDirection,
         draft: normalizedDraft,
         asset,
-        referenceAsset
+        referenceAsset,
+        generationStatus: "PRODUCED"
       });
       setActiveDraftId(saved.draftId);
       setStudioStatusBanner(`${saved.title} guardado`);
     }
     setActiveNav("STUDIO");
+    void executeProduction({
+      draftSnapshot: normalizedDraft,
+      directionOverride: selectedDirection
+    });
   };
 
   const handleSaveDraftInStudio = () => {
@@ -161,7 +252,9 @@ export function App() {
       direction: selectedDirection,
       draft: normalizedDraft,
       asset,
-      referenceAsset
+      referenceAsset,
+      generationStatus: productionResult ? "PRODUCED" : "READY",
+      lastProductionJobId: productionResult?.jobId ?? null
     });
     setActiveDraftId(saved.draftId);
     setStudioStatusBanner(`${saved.title} guardado`);
@@ -172,6 +265,8 @@ export function App() {
     setReferenceAsset(null);
     setActiveDraftId(null);
     setStudioStatusBanner(null);
+    setProductionResult(null);
+    setProductionError(null);
     setBriefDraft(createInitialBriefDraft(selectedDirection));
   };
 
@@ -182,9 +277,7 @@ export function App() {
     if (matchedDir) {
       setSelectedDirection(matchedDir);
     }
-    setAsset(record.asset);
-    setReferenceAsset(record.referenceAsset ?? null);
-    setBriefDraft({
+    const nextDraft: StudioBriefDraft = {
       productOrBrandName: record.title,
       objectiveId: record.objectiveId,
       targetAudienceId: record.targetAudienceId,
@@ -196,10 +289,18 @@ export function App() {
       offerOrHeadlineHint: record.offerOrHeadlineHint,
       storyPremiseHint: record.storyPremiseHint,
       paletteOverridesHex: []
-    });
+    };
+    setAsset(record.asset);
+    setReferenceAsset(record.referenceAsset ?? null);
+    setBriefDraft(nextDraft);
     setActiveDraftId(record.draftId);
     setStudioStatusBanner(null);
     setActiveNav("STUDIO");
+    void executeProduction({
+      draftSnapshot: nextDraft,
+      directionOverride: matchedDir,
+      hasReference: Boolean(record.referenceAsset)
+    });
   };
 
   const handleApplyInspirationPreset = (preset: StudioInspirationPreset) => {
@@ -209,16 +310,15 @@ export function App() {
     if (matchedDir) {
       setSelectedDirection(matchedDir);
     }
-    setAsset({
+    const presetAsset: LocalSelectedAsset = {
       uri: WEB_STUDIO_IMAGES[preset.imageKey],
       fileName: `${preset.presetId}.jpg`,
       mimeType: "image/jpeg",
       width: 960,
       height: 540,
       source: "file-picker"
-    });
-    setReferenceAsset(null);
-    setBriefDraft({
+    };
+    const nextDraft: StudioBriefDraft = {
       productOrBrandName: preset.productOrBrandName,
       objectiveId: preset.objectiveId,
       targetAudienceId: preset.targetAudienceId,
@@ -232,20 +332,42 @@ export function App() {
       offerOrHeadlineHint: preset.offerOrHeadlineHint,
       storyPremiseHint: preset.storyPremiseHint,
       paletteOverridesHex: []
-    });
+    };
+    setAsset(presetAsset);
+    setReferenceAsset(null);
+    setBriefDraft(nextDraft);
     setActiveDraftId(null);
     setStudioStatusBanner(null);
     setActiveNav("STUDIO");
+    void executeProduction({
+      draftSnapshot: nextDraft,
+      directionOverride: matchedDir,
+      hasReference: false,
+      opticalHints: {
+        width: presetAsset.width,
+        height: presetAsset.height
+      }
+    });
   };
+
+  const handleApplyCopySuggestion = (suggestion: StudioCopySuggestion) => {
+    setBriefDraft((prev) => ({
+      ...prev,
+      productOrBrandName: suggestion.headline,
+      offerOrHeadlineHint: `${suggestion.offerLine} · ${suggestion.ctaLabel}`
+    }));
+  };
+
+  const geminiLive = Boolean(backend.health?.capabilities?.geminiLiveEnabled);
 
   const statusPillLabel =
     backend.connectionState === "CONNECTING"
       ? "A ligar..."
-      : backend.connectionState === "HEALTHY_OFFLINE_DETERMINISTIC"
-        ? "Modo Offline"
-        : backend.connectionState === "HEALTHY_LIVE"
-          ? "Modo Live"
-          : "API Offline";
+      : backend.connectionState === "UNREACHABLE"
+        ? "Sem ligação"
+        : geminiLive
+          ? "Gemini Live"
+          : "Estúdio Activo";
 
   const statusDotClass =
     backend.connectionState === "CONNECTING"
@@ -355,7 +477,7 @@ export function App() {
               onClick={() => setActiveNav("SETTINGS")}
               title={
                 backend.health
-                  ? `Serviço activo (${backend.health.runtimeMode})`
+                  ? `Serviço activo (${geminiLive ? "Gemini Live" : "Motor Integrado"})`
                   : (backend.errorMessage ?? "Verificar estado do serviço")
               }
             >
@@ -380,7 +502,7 @@ export function App() {
                   aria-label="Notificações"
                 >
                   <div className="af-popover-head">
-                    <strong>Estado</strong>
+                    <strong>Resumo do Estúdio</strong>
                     <button
                       type="button"
                       className="btn-ghost-xs"
@@ -392,8 +514,15 @@ export function App() {
                   <ul className="af-notif-list">
                     <li>Objectivo actual: {activeObjLabel}</li>
                     <li>
-                      Serviço:{" "}
-                      {backend.health ? backend.health.runtimeMode : "offline"}
+                      Motor:{" "}
+                      {geminiLive
+                        ? "Gemini Live"
+                        : backend.health
+                          ? "Motor Studio Activo"
+                          : "Sem ligação"}
+                    </li>
+                    <li>
+                      Produções nesta sessão: {backend.recentJobs.length}
                     </li>
                     <li>Projectos guardados: {localDrafts.drafts.length}</li>
                   </ul>
@@ -467,6 +596,17 @@ export function App() {
               onResetNewProject={handleResetNewProject}
               statusBanner={studioStatusBanner}
               onOpenProjects={() => setActiveNav("PROJECTS")}
+              productionResult={productionResult}
+              producing={producing}
+              productionError={productionError}
+              onRunProduction={(opticalHints) =>
+                void executeProduction({
+                  draftSnapshot: briefDraft,
+                  directionOverride: selectedDirection,
+                  opticalHints
+                })
+              }
+              onApplyCopySuggestion={handleApplyCopySuggestion}
             />
           )}
 
@@ -494,6 +634,10 @@ export function App() {
                 setAsset(picked);
                 setActiveNav("STUDIO");
               }}
+              onSelectReferenceAsset={(picked) => {
+                setReferenceAsset(picked);
+                setActiveNav("STUDIO");
+              }}
             />
           )}
 
@@ -504,8 +648,26 @@ export function App() {
               }
               searchQuery={searchQuery}
               onChooseObjectiveForStudio={(obj) => {
-                handleSelectObjective(obj);
+                const matched =
+                  backend.directions.find(
+                    (d) => d.id === obj.mappedDirectionId
+                  ) ?? selectedDirection;
+                if (matched) {
+                  setSelectedDirection(matched);
+                }
+                const nextDraft: StudioBriefDraft = {
+                  ...briefDraft,
+                  objectiveId: obj.id,
+                  targetAspectRatios: matched
+                    ? [matched.defaultAspectRatio]
+                    : briefDraft.targetAspectRatios
+                };
+                setBriefDraft(nextDraft);
                 setActiveNav("STUDIO");
+                void executeProduction({
+                  draftSnapshot: nextDraft,
+                  directionOverride: matched
+                });
               }}
             />
           )}
